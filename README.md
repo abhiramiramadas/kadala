@@ -47,3 +47,9 @@ Plain HTML, CSS and JavaScript modules, no framework and no build step. Everythi
 - Targets are whatever you set; the defaults (1700 kcal, 75 g protein) are a middle ground, not advice. A dietitian can give you real numbers.
 
 Built by [Abhirami Ramadas](https://github.com/abhiramiramadas).
+
+## What I learned
+
+**The hard part of a feature is often a rule you don't control.** I wanted to paste an Instagram reel link and get the recipe. It turned out Instagram doesn't let any website watch reels, and browsers won't let one site read another (CORS). No amount of clever code fixes that. What worked was changing the input: YouTube links (which Gemini can watch officially), uploaded videos, a dish name, or saying the ingredients out loud.
+
+The whole build story, step by step, is on [View Source](https://abhiramiramadas.github.io/view-source/projects/kadala.html), where I explain the tech behind my projects in plain words.
