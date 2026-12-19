@@ -135,18 +135,22 @@
 
   <!-- REEL -->
   <section class="view" id="v-reel">
-    <div class="page-head"><div><h1>From a reel</h1><p class="lede">Instagram doesn't let any website read reels, so here's the next best thing: copy the reel's caption, paste it here, and Kadala turns it into a recipe with nutrition.</p></div></div>
+    <div class="page-head"><div><h1>From a reel</h1><p class="lede">Most food reels say the recipe out loud and leave the caption empty, and Instagram doesn't let websites watch videos. So give Kadala whatever you've got: the dish name, the caption, or say the ingredients while the reel plays.</p></div></div>
     <div class="reel-grid">
       <div class="panel">
-        <ol class="howto">
-          <li>Open the reel, tap the caption (or <b>…more</b>) and copy the text.</li>
-          <li>Paste it below, with the reel's link if you want to watch it again later.</li>
-          <li>Check what Kadala found, fix any amounts, and save.</li>
-        </ol>
-        <label class="field">Reel link (optional)<input id="reel-url" type="url" placeholder="https://www.instagram.com/reel/…"></label>
-        <label class="field">Caption or recipe text<textarea id="reel-text" rows="9" placeholder="Paste the caption here: ingredients, amounts, steps…"></textarea></label>
-        <button class="btn" id="reel-read">Read it</button>
-        <p class="fine">If the recipe is only spoken in the video, type the ingredients you see, one per line, like "2 eggs" or "1 cup curd".</p>
+        <label class="field">1 · Reel link <span class="fine">(so you can watch it again)</span>
+          <span class="row-inline"><input id="reel-url" type="url" placeholder="https://www.instagram.com/reel/…"><a class="btn ghost small" id="reel-open" target="_blank" rel="noopener" hidden>Watch ↗</a></span></label>
+        <label class="field">2 · What dish is it?
+          <span class="row-inline"><input id="reel-dish" list="dish-names" placeholder="chicken 65, palak paneer, overnight oats…" autocomplete="off"><button class="btn ghost small" id="reel-dish-go" type="button">Start</button></span></label>
+        <datalist id="dish-names"></datalist>
+        <p class="fine" style="margin-top:-6px">Kadala fills in a typical version of 45 common dishes. Then you change what the reel does differently.</p>
+        <label class="field">3 · Caption, or the ingredients you hear <span class="fine">(optional)</span>
+          <textarea id="reel-text" rows="7" placeholder="Paste the caption, or type what you hear: 2 eggs, 1 onion, half cup curd…"></textarea></label>
+        <div class="row-inline">
+          <button class="btn" id="reel-read">Make the recipe</button>
+          <button class="btn ghost" id="reel-mic" type="button" hidden>🎤 Say the ingredients</button>
+        </div>
+        <p class="fine" id="mic-note" hidden></p>
       </div>
       <div class="panel" id="reel-out"><p class="empty">The recipe appears here.</p></div>
     </div>

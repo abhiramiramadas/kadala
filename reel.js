@@ -100,9 +100,19 @@ function nameIndex(FOODS) {
   return out.sort((a, b) => b[0].length - a[0].length);
 }
 
+// "two eggs", "half cup curd", "a handful of spinach" → digits, so typed or
+// dictated lists read the same as written captions.
+const WORD_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, half: 0.5, quarter: 0.25 };
+export function wordsToNumbers(text) {
+  return String(text || "")
+    .replace(/\b(one|two|three|four|five|six)\s+and\s+a\s+half\b/gi, (_, w) => String(WORD_NUM[w.toLowerCase()] + 0.5))
+    .replace(/\b(a|an)\s+(?=(cups?|tbsp|tablespoons?|tsp|teaspoons?|handful|pinch|katori|bowl|kg|kilo|litre|liter|piece|slice|sprig|bunch|clove)\b)/gi, "1 ")
+    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|half|quarter)\b(\s+a\b)?(\s+of\b)?/gi, (_, w) => String(WORD_NUM[w.toLowerCase()]));
+}
+
 export function parseRecipe(text, FOODS) {
   const index = nameIndex(FOODS);
-  let parts = String(text || "").replace(/\r/g, "").split(/\n|\s+[•▪️]\s+/);
+  let parts = wordsToNumbers(text).replace(/\r/g, "").split(/\n|\s+[•▪️]\s+/);
   // a caption written as one paragraph: fall back to sentences
   if (parts.filter((l) => l.trim()).length < 3) parts = parts.flatMap((l) => l.split(/(?<=[.!?])\s+(?=[A-Z])/));
   const lines = parts
@@ -148,7 +158,11 @@ export function parseRecipe(text, FOODS) {
       const after = lower.slice(at + len, at + len + 18);
       const qb = before.match(/([\d½¼¾⅓⅔][\d./\s½¼¾⅓⅔-]*\s*[a-z]*\.?\s*(of\s+)?)$/);
       const qa = after.match(/^\s*[-–:,]?\s*([\d½¼¾⅓⅔][\d./\s½¼¾⅓⅔-]*\s*[a-z]*)/);
-      const q = (qb && findQuantity(qb[1])) || (qa && findQuantity(qa[1])) || (found.length === 1 && !isStep ? findQuantity(line) : null);
+      // a number after the name only counts if a unit follows ("chicken 200 g"),
+      // otherwise it's the next ingredient's ("2 eggs 1 onion")
+      const qaq = qa && findQuantity(qa[1]);
+      const qafter = qaq && (qaq.unit || !/[a-z]/.test(qa[1].replace(/^[\d\s./½¼¾⅓⅔-]+/, ""))) ? qaq : null;
+      const q = (qb && findQuantity(qb[1])) || qafter || (found.length === 1 && !isStep ? findQuantity(line) : null);
       const g = Math.round(toGrams(FOODS[id], q));
       if (again) { const prev = ing.find((x) => x.id === id); if (q) { prev.g = prev.guessed ? g : prev.g + g; prev.guessed = false; } continue; }
       ing.push({ id, g, guessed: !q });

@@ -3,6 +3,7 @@ import { MORE_FOODS, ALIASES } from "./data/more-foods.js";
 import { RECIPES as BASE_RECIPES, STARTER } from "./data/recipes.js";
 import { parseRecipe, PORTIONS, portionGrams } from "./reel.js";
 import { initSync } from "./sync.js";
+import { DISHES, guessDish } from "./data/dishes.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -412,52 +413,119 @@ $("plate-items").addEventListener("click", (e) => { const d = e.target.closest("
 
 // ---------- from a reel ----------
 let draft = null;
-const foodOptions = (sel) => `<option value="">+ add an ingredient…</option>` + SHELVES.map((sh) => `<optgroup label="${sh}">${Object.entries(FOODS).filter(([, f]) => f.cat === sh).map(([id, f]) => `<option value="${id}" ${id === sel ? "selected" : ""}>${esc(f.name)}</option>`).join("")}</optgroup>`).join("");
+const QUICK = ["onion", "tomato", "garlic", "ginger", "chilli", "oil", "coconutoil", "curd", "egg", "chicken", "paneer", "rice", "coriander", "lemon"];
+const allByName = () => Object.fromEntries(Object.entries(FOODS).flatMap(([id, f]) => [[f.name.toLowerCase(), id], ...(f.aka || []).map((a) => [a.toLowerCase(), id])]));
+const urlOk = (u) => /^https:\/\/\S+$/.test(u) ? u : "";
+const fromDish = (dish) => ({ title: dish.name.replace(/\s*\(.*?\)/, "").split(" / ")[0], ing: dish.ing.map(([id, g]) => ({ id, g, guessed: false })), steps: [...dish.steps], meal: dish.meal, serves: dish.serves, dish: dish.name });
+function startDraft(d) {
+  draft = { title: "", ing: [], steps: [], meal: "dinner", serves: 1, ...d, url: urlOk($("reel-url").value.trim()) };
+  renderReel();
+  if (innerWidth < 900) $("reel-out").scrollIntoView({ behavior: "smooth", block: "start" });
+}
 function renderReel() {
-  if (!draft) { $("reel-out").innerHTML = `<p class="empty">The recipe appears here.</p>`; return; }
+  const u = urlOk($("reel-url").value.trim());
+  $("reel-open").hidden = !u; if (u) $("reel-open").href = u;
+  if (!draft) { $("reel-out").innerHTML = `<p class="empty">The recipe appears here. Fastest way: type the dish name in step 2 and press Start.</p>`; return; }
   const n = nutrition(draft.ing.map((x) => [x.id, x.g / (draft.serves || 1)]));
+  const quick = QUICK.filter((id) => FOODS[id] && !draft.ing.some((x) => x.id === id));
   $("reel-out").innerHTML = `
+    ${draft.dish ? `<p class="from-dish">Started from a typical <b>${esc(draft.dish)}</b>. Change the amounts, remove what the reel doesn't use, and add what it does.</p>` : ""}
     <div class="reel-head"><label class="field">Name<input id="d-title" value="${esc(draft.title)}" placeholder="Name this recipe"></label>
       <label class="field">Serves<input id="d-serves" type="number" min="1" max="12" value="${draft.serves || 1}"></label></div>
     <label class="field">Meal<select id="d-meal">${["breakfast", "lunch", "dinner", "snack"].map((m) => `<option ${draft.meal === m ? "selected" : ""}>${m}</option>`).join("")}</select></label>
     <h3 style="font-size:22px;margin-top:6px">Ingredients <small class="fine">(whole recipe, grams)</small></h3>
-    <ul class="found">${draft.ing.map((x, i) => `<li><span>${esc(FOODS[x.id]?.name || x.id)}${x.guessed ? `<span class="guess">amount guessed: check it</span>` : ""}</span><input type="number" min="0" max="5000" value="${x.g}" data-dg="${i}" aria-label="Grams"><button class="x" data-ddel="${i}" aria-label="Remove">×</button></li>`).join("") || `<li class="fine">Nothing recognised yet; add ingredients below.</li>`}</ul>
-    <select id="d-add" aria-label="Add an ingredient">${foodOptions()}</select>
+    <ul class="found">${draft.ing.map((x, i) => `<li><span>${esc(FOODS[x.id]?.name || x.id)}${x.guessed ? `<span class="guess">amount guessed: check it</span>` : ""}</span><input type="number" min="0" max="5000" value="${x.g}" data-dg="${i}" aria-label="Grams"><button class="x" data-ddel="${i}" aria-label="Remove">×</button></li>`).join("") || `<li class="fine">Nothing yet. Tap the common ones below or search.</li>`}</ul>
+    <div class="row-inline"><input id="d-add" list="all-names" placeholder="Add an ingredient: search any name…" autocomplete="off"><button class="btn ghost small" id="d-add-go" type="button">Add</button></div>
+    <datalist id="all-names">${Object.values(FOODS).map((f) => `<option value="${esc(f.name)}">`).join("")}</datalist>
+    ${quick.length ? `<div class="chips-add">${quick.map((id) => `<button type="button" data-qadd="${id}">+ ${esc(FOODS[id].name.replace(/\s*\(.*?\)/, ""))}</button>`).join("")}</div>` : ""}
     <label class="field" style="margin-top:12px">Steps (one per line)<textarea id="d-steps" rows="5">${esc(draft.steps.join("\n"))}</textarea></label>
     <h3 style="font-size:22px;margin:6px 0">Per serving</h3>
     ${nutCard(n, draft.meal === "snack")}
     <div class="r-actions"><button class="btn" id="d-save">Save to my recipes</button></div>`;
+  const addFood = (id) => { const f = FOODS[id]; if (!f) return false; draft.ing.push({ id, g: f.cat === "Spice box" ? 3 : f.each || (f.unit === "ml" ? 15 : 100) }); renderReel(); return true; };
   $("d-title").oninput = (e) => (draft.title = e.target.value);
   $("d-serves").onchange = (e) => { draft.serves = Math.max(1, +e.target.value || 1); renderReel(); };
   $("d-meal").onchange = (e) => { draft.meal = e.target.value; renderReel(); };
   $("d-steps").oninput = (e) => (draft.steps = e.target.value.split("\n").map((l) => l.trim()).filter(Boolean));
-  $("d-add").onchange = (e) => { if (e.target.value) { const f = FOODS[e.target.value]; draft.ing.push({ id: e.target.value, g: f.each || 50 }); renderReel(); } };
+  const addTyped = () => { const id = allByName()[$("d-add").value.trim().toLowerCase()]; if (!addFood(id)) toast("Pick a name from the list"); else $("d-add").focus(); };
+  $("d-add").onchange = () => { if (allByName()[$("d-add").value.trim().toLowerCase()]) addTyped(); };
+  $("d-add").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); addTyped(); } };
+  $("d-add-go").onclick = addTyped;
+  $("reel-out").querySelectorAll("[data-qadd]").forEach((el) => (el.onclick = () => addFood(el.dataset.qadd)));
   $("reel-out").querySelectorAll("[data-dg]").forEach((el) => (el.onchange = () => { draft.ing[+el.dataset.dg].g = Math.max(0, +el.value || 0); draft.ing[+el.dataset.dg].guessed = false; renderReel(); }));
   $("reel-out").querySelectorAll("[data-ddel]").forEach((el) => (el.onclick = () => { draft.ing.splice(+el.dataset.ddel, 1); renderReel(); }));
   $("d-save").onclick = () => {
     if (!draft.title.trim()) return toast("Give it a name first");
     if (!draft.ing.length) return toast("Add at least one ingredient");
     const sv = draft.serves || 1;
+    draft.url = urlOk($("reel-url").value.trim()) || draft.url;
     const id = "mine-" + draft.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) + "-" + Date.now().toString(36);
     S.mine.push({ id, name: draft.title.trim(), meal: [draft.meal], time: 20, mine: true, link: draft.url || "",
       blurb: draft.url ? "Saved from a reel." : "One of my own recipes.",
       ing: draft.ing.map((x) => [x.id, Math.round(x.g / sv), `${Math.round(x.g / sv)} ${FOODS[x.id]?.unit === "ml" ? "ml" : "g"}`]),
       steps: draft.steps.length ? draft.steps : ["Cook as in the reel."] });
-    mergeMine(); save(); draft = null; $("reel-text").value = ""; $("reel-url").value = "";
+    mergeMine(); save(); draft = null; $("reel-text").value = ""; $("reel-url").value = ""; $("reel-dish").value = "";
     location.hash = "#r-" + id; toast("Saved to your recipes");
   };
 }
-$("reel-read").addEventListener("click", () => {
-  const text = $("reel-text").value;
-  if (!text.trim()) return toast("Paste the caption first");
-  const r = parseRecipe(text, FOODS);
-  const url = /^https:\/\//.test($("reel-url").value.trim()) ? $("reel-url").value.trim() : "";
-  const meal = /breakfast|morning/i.test(text) ? "breakfast" : /snack|evening/i.test(text) ? "snack" : /lunch|tiffin/i.test(text) ? "lunch" : "dinner";
-  const serves = +(text.match(/serves?\s*(\d+)|(\d+)\s*servings?/i)?.slice(1).find(Boolean) || 1);
-  draft = { title: r.title, ing: r.ing, steps: r.steps, url, meal, serves };
-  renderReel();
-  toast(r.ing.length ? `Found ${r.ing.length} ingredients` : "Couldn't spot ingredients; add them by hand");
+$("dish-names").innerHTML = DISHES.map((d) => `<option value="${esc(d.name)}">`).join("");
+$("reel-url").addEventListener("input", () => { const u = urlOk($("reel-url").value.trim()); $("reel-open").hidden = !u; if (u) $("reel-open").href = u; });
+const dishFromInput = () => { const v = $("reel-dish").value.trim(); return DISHES.find((d) => d.name.toLowerCase() === v.toLowerCase()) || guessDish(v); };
+$("reel-dish-go").addEventListener("click", () => {
+  const v = $("reel-dish").value.trim();
+  if (!v) return toast("Type the dish name");
+  const dish = dishFromInput();
+  if (dish) { startDraft(fromDish(dish)); toast("Filled in a typical " + dish.name.split(" (")[0].split(" / ")[0]); }
+  else { startDraft({ title: v }); toast("Don't know that one yet: add its ingredients"); }
 });
+$("reel-dish").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("reel-dish-go").click(); } });
+$("reel-read").addEventListener("click", () => {
+  const text = $("reel-text").value.replace(/https?:\/\/\S+/g, " ").trim();
+  const typedDish = $("reel-dish").value.trim() ? dishFromInput() : null;
+  const r = text ? parseRecipe(text, FOODS) : { title: "", ing: [], steps: [] };
+  const meal = /breakfast|morning/i.test(text) ? "breakfast" : /snack|evening/i.test(text) ? "snack" : /lunch|tiffin/i.test(text) ? "lunch" : null;
+  const serves = +(text.match(/serves?\s*(\d+)|(\d+)\s*servings?/i)?.slice(1).find(Boolean) || 0);
+  const dish = typedDish || (r.ing.length < 3 ? guessDish(text) : null);
+  if (dish && r.ing.length < 3) {
+    // thin caption: start from the typical dish, keep any amounts the caption did give
+    const d = fromDish(dish);
+    for (const x of r.ing) { const have = d.ing.find((y) => y.id === x.id); if (have) { if (!x.guessed) have.g = x.g; } else d.ing.push(x); }
+    if (r.steps.length >= 2) d.steps = r.steps;
+    startDraft({ ...d, title: r.title || d.title, meal: meal || d.meal, serves: serves || d.serves });
+    return toast(r.ing.length ? `Found ${r.ing.length} in the caption, filled the rest from a typical ${d.title}` : `Caption had no ingredients, so here's a typical ${d.title}`);
+  }
+  if (!text && !typedDish) {
+    if (urlOk($("reel-url").value.trim())) { startDraft({}); $("reel-dish").focus(); return toast("Got the link. Now type the dish name, or add ingredients"); }
+    return toast("Type the dish name, paste the caption, or say the ingredients");
+  }
+  startDraft({ title: r.title || $("reel-dish").value.trim(), ing: r.ing, steps: r.steps, meal: meal || "dinner", serves: serves || 1 });
+  toast(r.ing.length ? `Found ${r.ing.length} ingredients` : "Couldn't spot ingredients. Type the dish name in step 2, or add them below");
+});
+
+// Say the ingredients: speech-to-text where the browser has it (Chrome, Android, Edge, Safari).
+(() => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return;
+  const btn = $("reel-mic"), note = $("mic-note");
+  btn.hidden = false;
+  let rec = null;
+  btn.onclick = () => {
+    if (rec) { rec.stop(); return; }
+    rec = new SR(); rec.lang = "en-IN"; rec.interimResults = true; rec.continuous = true;
+    const startText = $("reel-text").value.trim();
+    let finalText = "";
+    rec.onresult = (e) => {
+      let interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) finalText += t.trim() + "\n"; else interim += t; }
+      $("reel-text").value = [startText, finalText.trim(), interim.trim()].filter(Boolean).join("\n");
+    };
+    rec.onerror = (e) => { note.hidden = false; note.textContent = e.error === "not-allowed" ? "Allow the microphone to use this." : "Couldn't hear that. Try again, closer to the mic."; };
+    rec.onend = () => { rec = null; btn.classList.remove("on"); btn.textContent = "🎤 Say the ingredients"; if (finalText.trim()) toast("Got it. Press Make the recipe"); };
+    rec.start();
+    btn.classList.add("on"); btn.textContent = "■ Stop";
+    note.hidden = false; note.textContent = "Listening. Say each ingredient with its amount, like \"two eggs, one onion, half cup curd\". Press Stop when done.";
+  };
+})();
 
 // Shared to Kadala from another app (Android share sheet, once installed)
 (() => {
@@ -466,7 +534,16 @@ $("reel-read").addEventListener("click", () => {
   const text = [q.get("title"), q.get("text")].filter(Boolean).join("\n");
   const url = q.get("url") || (text.match(/https:\/\/\S+/) || [""])[0];
   history.replaceState(null, "", location.pathname + "#reel");
-  setTimeout(() => { $("reel-url").value = url; $("reel-text").value = text.replace(url, "").trim(); }, 0);
+  setTimeout(() => {
+    $("reel-url").value = url;
+    const rest = text.replace(url, "").trim();
+    $("reel-text").value = rest;
+    renderReel();
+    const dish = guessDish(rest);
+    if (dish) $("reel-dish").value = dish.name;
+    $("reel-dish").focus();
+    toast("Reel added. What dish is it?");
+  }, 50);
 })();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 

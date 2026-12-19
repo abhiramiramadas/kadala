@@ -15,7 +15,7 @@ Named after the black chickpeas in puttu-kadala, the most underrated breakfast i
 - **Plan**: breakfast, lunch, snack and dinner for each day of the week, with daily totals against targets you set.
 - **Shop**: everything the week's plan needs that the kitchen doesn't have, with quantities, grouped by shelf. Ticking an item moves it into the kitchen. Copy the list straight into WhatsApp.
 - **Check a plate**: build any meal from ingredients and get the same honest verdict. You don't need a scale: pick "1 palm", "1 katori", "1 cup", "1 handful" or "2 eggs" and it shows roughly how many grams that is.
-- **From a reel**: paste a saved Instagram reel's link and its caption (or share the reel straight to Kadala once it's installed on your phone). It pulls out the ingredients, quantities and steps into a recipe you can fix up and save, with its nutrition. Anything it had to guess is marked.
+- **From a reel**: most food reels say the recipe out loud and leave the caption empty, so there are three ways in. Type the dish name and Kadala fills in a typical version (45 common dishes, from chicken 65 to avial) for you to adjust. Paste the caption and it pulls out ingredients, amounts and steps. Or tap 🎤 and say the ingredients while the reel plays. Share a reel straight to Kadala once it's installed on your phone. Anything guessed is marked.
 - **Sign in with Google** (optional) to keep your kitchen, plans and saved recipes on every device.
 
 ## How the health score works
@@ -41,7 +41,7 @@ Plain HTML, CSS and JavaScript modules, no framework and no build step. Everythi
 ## Limitations
 
 - Numbers are estimates: brands, cooking oil and portion sizes vary.
-- Instagram doesn't let websites read reels, so the reel reader works from the caption text you paste. Reels with the recipe only spoken aloud need you to type the ingredients.
+- Instagram doesn't let websites read or watch reels, so Kadala works from the dish name, the caption, or what you say. Dish templates are typical home versions, not the reel's exact recipe. The 🎤 button needs a browser with speech recognition (Chrome, Edge, Safari, Android).
 - Targets are whatever you set; the defaults (1700 kcal, 75 g protein) are a middle ground, not advice. A dietitian can give you real numbers.
 
 Built by [Abhirami Ramadas](https://github.com/abhiramiramadas).

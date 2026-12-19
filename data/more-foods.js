@@ -214,7 +214,7 @@ export const ALIASES = {
   lemon: ["naranga", "nimbu", "lime", "lemon juice"],
   coconut: ["thenga", "grated coconut", "nariyal"],
   coconutmilk: ["thengapaal", "coconut milk"],
-  oil: ["sunflower oil", "vegetable oil", "refined oil", "groundnut oil"],
+  oil: ["sunflower oil", "vegetable oil", "refined oil", "groundnut oil", "oil"],
   coconutoil: ["velichenna", "coconut oil"],
   peanutbutter: ["peanut butter"],
   almonds: ["badam"],

@@ -239,3 +239,11 @@ textarea { font: inherit; font-size: 16px; background: var(--card); color: var(-
 .account .av { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--leaf); color: #fff; font-size: 13px; text-transform: uppercase; }
 .account-note { font: 12px "DM Mono", monospace; color: var(--muted, #888); }
 .account button:disabled { opacity: .5; }
+.row-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row-inline input { flex: 1 1 180px; min-width: 0; }
+#reel-mic.on { background: var(--chilli); color: #fff; border-color: var(--chilli); }
+.from-dish { background: color-mix(in srgb, var(--turmeric) 14%, transparent); border-radius: 12px; padding: 10px 12px; font-size: 14px; margin: 0 0 12px; }
+.from-dish button { margin-left: 6px; }
+.chips-add { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.chips-add button { border: 1.5px dashed var(--line); background: transparent; color: var(--ink); border-radius: 99px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+.chips-add button:hover { border-color: var(--leaf); }
