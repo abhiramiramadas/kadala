@@ -214,3 +214,28 @@ main { padding: 28px 0 60px; }
 .foot { padding: 30px 18px 50px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); background: var(--ink); color: var(--paper); padding: 10px 18px; border-radius: 99px; font-size: 14px; opacity: 0; pointer-events: none; transition: .2s; z-index: 20; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* reel */
+.reel-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .reel-grid { grid-template-columns: 1fr; } }
+.howto { margin: 0 0 16px; padding-left: 20px; color: var(--muted); font-size: 15px; }
+.howto li { padding: 3px 0; }
+.field { display: grid; gap: 6px; font-size: 14px; color: var(--muted); margin-bottom: 12px; }
+textarea { font: inherit; font-size: 16px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; resize: vertical; width: 100%; }
+.found { list-style: none; padding: 0; margin: 8px 0 12px; }
+.found li { display: grid; grid-template-columns: minmax(0, 1fr) 92px auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.found input { padding: 6px 8px; }
+.found .guess { font: 500 11px var(--mono); color: var(--turmeric); display: block; }
+.reel-head { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) 150px; margin-bottom: 8px; }
+/* plate form */
+.plate-form { display: grid; gap: 10px; margin-bottom: 14px; }
+.plate-form label { display: grid; gap: 5px; font-size: 13px; color: var(--muted); }
+.plate-form input, .plate-form select { width: 100%; }
+.plate-qty { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.account { margin-left: 6px; display: inline-flex; align-items: center; }
+.account button, .account a { flex: none; border: 1.5px solid var(--line); background: var(--card); padding: 7px 12px; border-radius: 99px; font-size: 14px; color: var(--ink); white-space: nowrap; }
+.account img { width: 26px; height: 26px; border-radius: 50%; vertical-align: middle; }
+.account .acct { display: inline-flex; align-items: center; gap: 7px; padding: 3px 12px 3px 3px; cursor: pointer; }
+.account .av { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--leaf); color: #fff; font-size: 13px; text-transform: uppercase; }
+.account-note { font: 12px "DM Mono", monospace; color: var(--muted, #888); }
+.account button:disabled { opacity: .5; }

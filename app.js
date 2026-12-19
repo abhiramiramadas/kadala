@@ -1,18 +1,34 @@
-import { FOODS, SHELVES } from "./data/foods.js";
-import { RECIPES, STARTER } from "./data/recipes.js";
+import { FOODS as BASE_FOODS, SHELVES as BASE_SHELVES } from "./data/foods.js";
+import { MORE_FOODS, ALIASES } from "./data/more-foods.js";
+import { RECIPES as BASE_RECIPES, STARTER } from "./data/recipes.js";
+import { parseRecipe, PORTIONS, portionGrams } from "./reel.js";
+import { initSync } from "./sync.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const pad = (n) => String(n).padStart(2, "0");
 const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const daysBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
-const R = Object.fromEntries(RECIPES.map((r) => [r.id, r]));
+const SHELVES = [...BASE_SHELVES, "Other"];
+const FOODS = { ...BASE_FOODS, ...MORE_FOODS };
+for (const [id, names] of Object.entries(ALIASES)) if (FOODS[id]) FOODS[id].aka = [...(FOODS[id].aka || []), ...names];
+let RECIPES = [...BASE_RECIPES];
+let R = {};
 
 // ---------- state (this browser only) ----------
 const KEY = "kadala.v1";
-const fresh = () => ({ pantry: {}, shop: [], plan: {}, targets: { kcal: 1700, protein: 75 }, plate: [] });
+const fresh = () => ({ pantry: {}, shop: [], plan: {}, targets: { kcal: 1700, protein: 75 }, plate: [], custom: {}, mine: [] });
 let S = (() => { try { return { ...fresh(), ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return fresh(); } })();
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private mode */ } };
+let afterSave = null; // set by sync.js when signed in
+const save = () => { S.updated = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private mode */ } afterSave?.(S); };
+// Your own ingredients and reel recipes join the built-in ones.
+function mergeMine() {
+  for (const [id, f] of Object.entries(S.custom || {})) FOODS[id] = { cat: "Other", unit: "g", k: 0, p: 0, c: 0, f: 0, fb: 0, custom: true, ...f };
+  RECIPES = [...BASE_RECIPES, ...(S.mine || [])];
+  R = Object.fromEntries(RECIPES.map((r) => [r.id, r]));
+}
+mergeMine();
+const matches = (f, q) => f.name.toLowerCase().includes(q) || (f.aka || []).some((a) => a.includes(q));
 const toast = (msg) => { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 2200); };
 
 const has = (id) => FOODS[id]?.basic || !!S.pantry[id];
@@ -82,13 +98,13 @@ function matchOf(r) {
 const dietOf = (r) => r.ing.some(([id]) => FOODS[id]?.nonveg) ? "nonveg" : "veg";
 
 // ---------- routing ----------
-const VIEWS = ["today", "kitchen", "cook", "plan", "shop", "check"];
+const VIEWS = ["today", "kitchen", "cook", "plan", "shop", "check", "reel"];
 function route() {
   const h = location.hash.slice(1);
   const view = h.startsWith("r-") && R[h.slice(2)] ? "recipe" : VIEWS.includes(h) ? h : "today";
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === "v-" + view));
   document.querySelectorAll(".nav a").forEach((a) => a.getAttribute("href") === "#" + (view === "recipe" ? "cook" : view) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
-  ({ today: renderToday, kitchen: renderKitchen, cook: renderCook, plan: renderPlan, shop: renderShop, check: renderCheck, recipe: () => renderRecipe(h.slice(2)) })[view]();
+  ({ today: renderToday, kitchen: renderKitchen, cook: renderCook, plan: renderPlan, shop: renderShop, check: renderCheck, reel: renderReel, recipe: () => renderRecipe(h.slice(2)) })[view]();
   if (!h.startsWith("r-")) scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
@@ -140,7 +156,7 @@ function totalsBars(t) {
 function renderKitchen() {
   const q = $("pantry-q").value.trim().toLowerCase();
   $("shelves").innerHTML = SHELVES.map((shelf) => {
-    const items = Object.entries(FOODS).filter(([, f]) => f.cat === shelf && (!q || f.name.toLowerCase().includes(q)));
+    const items = Object.entries(FOODS).filter(([, f]) => f.cat === shelf && (!q || matches(f, q)));
     if (!items.length) return "";
     return `<div class="shelf"><h3>${shelf}</h3><div class="chips">${items.map(([id, f]) => {
       const on = !!S.pantry[id] || f.basic;
@@ -151,7 +167,14 @@ function renderKitchen() {
       }
       return `<button class="chip" data-food="${id}" aria-pressed="${on}" ${f.basic ? 'title="Assumed to be in every kitchen"' : ""}>${esc(f.name)}${days}</button>`;
     }).join("")}</div></div>`;
-  }).join("") || `<p class="empty">No ingredient called that yet.</p>`;
+  }).join("") || `<div class="empty">No “${esc(q)}” yet. <button class="btn small" id="add-custom">Add “${esc(q)}” as my own ingredient</button><br><small>It'll count for recipes and the shopping list; nutrition is unknown, so it counts as zero.</small></div>`;
+  $("add-custom")?.addEventListener("click", () => {
+    const name = $("pantry-q").value.trim(); if (!name) return;
+    const id = "my-" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    S.custom[id] = { name: name[0].toUpperCase() + name.slice(1), cat: "Other" };
+    S.pantry[id] = { added: todayIso };
+    mergeMine(); save(); $("pantry-q").value = ""; renderKitchen(); toast(`Added ${name} to your kitchen`);
+  });
 }
 $("pantry-q").addEventListener("input", renderKitchen);
 $("shelves").addEventListener("click", (e) => {
@@ -194,7 +217,7 @@ function renderCook() {
       <div class="have-bar"><div class="meter"><i style="width:${m.pct}%"></i></div><span class="match">${m.pct === 100 ? "you have it all" : `${m.pct}% in kitchen`}</span></div>
       <h3>${esc(r.name)}</h3><p>${esc(r.blurb)}</p>
       <div class="facts"><span><b>${Math.round(n.k)}</b> kcal</span><span><b>${Math.round(n.p)}g</b> protein</span><span><b>${r.time}</b> min</span><span>score <b>${h.s}</b></span></div>
-      <div class="tags">${r.meal.map((x) => `<span class="tag">${x}</span>`).join("")}${r.kerala ? '<span class="tag gold">Kerala</span>' : ""}${r.pack ? '<span class="tag">packs well</span>' : ""}</div>
+      <div class="tags">${r.meal.map((x) => `<span class="tag">${x}</span>`).join("")}${r.mine ? '<span class="tag gold">my recipe</span>' : ""}${r.kerala ? '<span class="tag gold">Kerala</span>' : ""}${r.pack ? '<span class="tag">packs well</span>' : ""}</div>
     </a>`;
   }).join("") : `<p class="empty">Nothing matches those filters.</p>`;
 }
@@ -214,10 +237,12 @@ function renderRecipe(id) {
         <p class="kicker">${r.meal.join(" · ")} · ${r.time} min</p>
         <h1>${esc(r.name)}</h1>
         <p class="lede">${esc(r.blurb)}</p>
-        <div class="r-meta">${r.kerala ? '<span class="tag gold">Kerala</span>' : ""}${r.pack ? '<span class="tag">packs for office</span>' : ""}<span class="tag">${dietOf(r) === "veg" ? "veg + egg" : "chicken / fish"}</span><span class="tag ${m.pct === 100 ? "" : "warn"}">${m.pct === 100 ? "you have everything" : `missing ${m.missing.length}`}</span></div>
+        ${r.link ? `<p><a class="btn ghost small" href="${esc(r.link)}" target="_blank" rel="noopener">Watch the reel ↗</a></p>` : ""}
+        <div class="r-meta">${r.mine ? '<span class="tag gold">my recipe</span>' : ""}${r.kerala ? '<span class="tag gold">Kerala</span>' : ""}${r.pack ? '<span class="tag">packs for office</span>' : ""}<span class="tag">${dietOf(r) === "veg" ? "veg + egg" : "chicken / fish"}</span><span class="tag ${m.pct === 100 ? "" : "warn"}">${m.pct === 100 ? "you have everything" : `missing ${m.missing.length}`}</span></div>
         <div class="r-actions">
           <select id="plan-slot" aria-label="Add to plan">${opts}</select>
           <button class="btn" id="add-plan">Add to plan</button>
+          ${r.mine ? `<button class="btn ghost" id="del-mine">Delete</button>` : ""}
           ${m.missing.length ? `<button class="btn warm" id="add-missing">Add ${m.missing.length} missing to list</button>` : ""}
         </div>
       </div>
@@ -244,6 +269,11 @@ function renderRecipe(id) {
   $("s-minus").onclick = () => { serves = Math.max(1, serves - 1); drawIngs(); };
   $("s-plus").onclick = () => { serves = Math.min(8, serves + 1); drawIngs(); };
   $("add-plan").onclick = () => { S.plan[$("plan-slot").value] = r.id; save(); toast("Added to your week"); };
+  if ($("del-mine")) $("del-mine").onclick = (e) => {
+    if (!e.currentTarget.dataset.armed) { e.currentTarget.dataset.armed = 1; e.currentTarget.textContent = "Sure? Tap again"; return; }
+    S.mine = S.mine.filter((x) => x.id !== r.id); for (const k in S.plan) if (S.plan[k] === r.id) delete S.plan[k];
+    mergeMine(); save(); location.hash = "#cook"; toast("Deleted");
+  };
   if ($("add-missing")) $("add-missing").onclick = () => { m.missing.forEach((fid) => addShop(fid, r.name)); save(); toast("Added to the shopping list"); };
   scrollTo(0, 0);
 }
@@ -339,15 +369,111 @@ $("copy-list").addEventListener("click", async () => {
 $("food-names").innerHTML = Object.values(FOODS).filter((f) => !f.basic).map((f) => `<option value="${esc(f.name)}">`).join("");
 
 // ---------- check a plate ----------
-$("plate-food").innerHTML = SHELVES.filter((s) => s !== "Spice box").map((s) => `<optgroup label="${s}">${Object.entries(FOODS).filter(([, f]) => f.cat === s).map(([id, f]) => `<option value="${id}">${esc(f.name)}</option>`).join("")}</optgroup>`).join("");
-$("plate-food").addEventListener("change", () => { const f = FOODS[$("plate-food").value]; $("plate-g").value = f.each || 100; });
+const foodByName = () => Object.fromEntries(Object.entries(FOODS).filter(([, f]) => f.cat !== "Spice box").flatMap(([id, f]) => [[f.name.toLowerCase(), id], ...(f.aka || []).map((a) => [a, id])]));
+function fillPlateNames() {
+  $("plate-names").innerHTML = Object.values(FOODS).filter((f) => f.cat !== "Spice box").map((f) => `<option value="${esc(f.name)}">`).join("");
+}
+function plateFood() { return foodByName()[$("plate-search").value.trim().toLowerCase()]; }
+function updatePortions() {
+  const id = plateFood(), f = FOODS[id];
+  const opts = PORTIONS.filter((p) => p.id !== "each" || f?.each);
+  const prev = $("plate-unit").value;
+  $("plate-unit").innerHTML = opts.map((p) => `<option value="${p.id}">${p.id === "each" && f ? esc(f.unit) : p.label}</option>`).join("");
+  if (f) $("plate-unit").value = opts.some((o) => o.id === prev) ? prev : f.each ? "each" : /Protein/.test(f.cat) ? "palm" : /grains|Dairy/.test(f.cat) ? "katori" : "handful";
+  updateHint();
+}
+function updateHint() {
+  const id = plateFood(), f = FOODS[id];
+  if (!f) { $("plate-hint").textContent = "Search for a food, then choose an everyday amount — no weighing needed."; return; }
+  const unit = $("plate-unit").value, n = +$("plate-n").value || 1;
+  const g = unit === "g" ? n : portionGrams(f, unit, n);
+  const p = PORTIONS.find((x) => x.id === unit);
+  $("plate-hint").innerHTML = `≈ <b>${g} ${f.unit === "ml" ? "ml" : "g"}</b> of ${esc(f.name.toLowerCase())} · ${Math.round(f.k * g / 100)} kcal, ${Math.round(f.p * g / 100)} g protein<br><span>${esc(p?.hint || "")}</span>`;
+}
+$("plate-search").addEventListener("input", updatePortions);
+$("plate-unit").addEventListener("change", updateHint);
+$("plate-n").addEventListener("input", updateHint);
 function renderCheck() {
-  $("plate-items").innerHTML = S.plate.length ? S.plate.map(([id, g], i) => `<div class="pitem"><span>${esc(FOODS[id].name)}<small>${Math.round(FOODS[id].k * g / 100)} kcal · ${Math.round(FOODS[id].p * g / 100)} g protein</small></span><input type="number" min="1" max="2000" value="${g}" data-pg="${i}" aria-label="Grams of ${esc(FOODS[id].name)}"><button class="x" data-pdel="${i}" aria-label="Remove">×</button></div>`).join("")
-    : `<p class="empty">Add what's on the plate, with rough grams. A cup of cooked rice is about 200 g, a chapati about 40 g, an egg 50 g.</p>`;
+  fillPlateNames(); updatePortions();
+  $("plate-items").innerHTML = S.plate.length ? S.plate.map(([id, g, label], i) => FOODS[id] ? `<div class="pitem"><span>${esc(FOODS[id].name)}<small>${label ? esc(label) + " · " : ""}${Math.round(FOODS[id].k * g / 100)} kcal · ${Math.round(FOODS[id].p * g / 100)} g protein</small></span><input type="number" min="1" max="3000" value="${g}" data-pg="${i}" aria-label="Grams of ${esc(FOODS[id].name)}" title="grams"><button class="x" data-pdel="${i}" aria-label="Remove">×</button></div>` : "").join("")
+    : `<p class="empty">Add what's on your plate. Choose “palm-sized piece”, “katori”, “cup” or “piece” and Kadala works out the grams.</p>`;
   $("plate-result").innerHTML = S.plate.length ? nutCard(nutrition(S.plate), false) : `<p class="empty">Your verdict appears here.</p>`;
 }
-$("add-plate").addEventListener("submit", (e) => { e.preventDefault(); S.plate.push([$("plate-food").value, Math.max(1, +$("plate-g").value || 100)]); save(); renderCheck(); });
-$("plate-items").addEventListener("change", (e) => { const i = e.target.dataset.pg; if (i === undefined) return; S.plate[+i][1] = Math.max(1, +e.target.value || 1); save(); renderCheck(); });
+$("add-plate").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const id = plateFood(); if (!id) return toast("Pick a food from the list");
+  const unit = $("plate-unit").value, n = +$("plate-n").value || 1, f = FOODS[id];
+  const g = Math.max(1, unit === "g" ? n : portionGrams(f, unit, n));
+  const label = unit === "g" ? "" : `${n} ${unit === "each" ? f.unit : PORTIONS.find((p) => p.id === unit).label}`;
+  S.plate.push([id, g, label]); save(); $("plate-search").value = ""; $("plate-n").value = 1; renderCheck();
+});
+$("plate-items").addEventListener("change", (e) => { const i = e.target.dataset.pg; if (i === undefined) return; S.plate[+i][1] = Math.max(1, +e.target.value || 1); S.plate[+i][2] = ""; save(); renderCheck(); });
 $("plate-items").addEventListener("click", (e) => { const d = e.target.closest("[data-pdel]"); if (!d) return; S.plate.splice(+d.dataset.pdel, 1); save(); renderCheck(); });
 
+// ---------- from a reel ----------
+let draft = null;
+const foodOptions = (sel) => `<option value="">+ add an ingredient…</option>` + SHELVES.map((sh) => `<optgroup label="${sh}">${Object.entries(FOODS).filter(([, f]) => f.cat === sh).map(([id, f]) => `<option value="${id}" ${id === sel ? "selected" : ""}>${esc(f.name)}</option>`).join("")}</optgroup>`).join("");
+function renderReel() {
+  if (!draft) { $("reel-out").innerHTML = `<p class="empty">The recipe appears here.</p>`; return; }
+  const n = nutrition(draft.ing.map((x) => [x.id, x.g / (draft.serves || 1)]));
+  $("reel-out").innerHTML = `
+    <div class="reel-head"><label class="field">Name<input id="d-title" value="${esc(draft.title)}" placeholder="Name this recipe"></label>
+      <label class="field">Serves<input id="d-serves" type="number" min="1" max="12" value="${draft.serves || 1}"></label></div>
+    <label class="field">Meal<select id="d-meal">${["breakfast", "lunch", "dinner", "snack"].map((m) => `<option ${draft.meal === m ? "selected" : ""}>${m}</option>`).join("")}</select></label>
+    <h3 style="font-size:22px;margin-top:6px">Ingredients <small class="fine">(whole recipe, grams)</small></h3>
+    <ul class="found">${draft.ing.map((x, i) => `<li><span>${esc(FOODS[x.id]?.name || x.id)}${x.guessed ? `<span class="guess">amount guessed: check it</span>` : ""}</span><input type="number" min="0" max="5000" value="${x.g}" data-dg="${i}" aria-label="Grams"><button class="x" data-ddel="${i}" aria-label="Remove">×</button></li>`).join("") || `<li class="fine">Nothing recognised yet; add ingredients below.</li>`}</ul>
+    <select id="d-add" aria-label="Add an ingredient">${foodOptions()}</select>
+    <label class="field" style="margin-top:12px">Steps (one per line)<textarea id="d-steps" rows="5">${esc(draft.steps.join("\n"))}</textarea></label>
+    <h3 style="font-size:22px;margin:6px 0">Per serving</h3>
+    ${nutCard(n, draft.meal === "snack")}
+    <div class="r-actions"><button class="btn" id="d-save">Save to my recipes</button></div>`;
+  $("d-title").oninput = (e) => (draft.title = e.target.value);
+  $("d-serves").onchange = (e) => { draft.serves = Math.max(1, +e.target.value || 1); renderReel(); };
+  $("d-meal").onchange = (e) => { draft.meal = e.target.value; renderReel(); };
+  $("d-steps").oninput = (e) => (draft.steps = e.target.value.split("\n").map((l) => l.trim()).filter(Boolean));
+  $("d-add").onchange = (e) => { if (e.target.value) { const f = FOODS[e.target.value]; draft.ing.push({ id: e.target.value, g: f.each || 50 }); renderReel(); } };
+  $("reel-out").querySelectorAll("[data-dg]").forEach((el) => (el.onchange = () => { draft.ing[+el.dataset.dg].g = Math.max(0, +el.value || 0); draft.ing[+el.dataset.dg].guessed = false; renderReel(); }));
+  $("reel-out").querySelectorAll("[data-ddel]").forEach((el) => (el.onclick = () => { draft.ing.splice(+el.dataset.ddel, 1); renderReel(); }));
+  $("d-save").onclick = () => {
+    if (!draft.title.trim()) return toast("Give it a name first");
+    if (!draft.ing.length) return toast("Add at least one ingredient");
+    const sv = draft.serves || 1;
+    const id = "mine-" + draft.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) + "-" + Date.now().toString(36);
+    S.mine.push({ id, name: draft.title.trim(), meal: [draft.meal], time: 20, mine: true, link: draft.url || "",
+      blurb: draft.url ? "Saved from a reel." : "One of my own recipes.",
+      ing: draft.ing.map((x) => [x.id, Math.round(x.g / sv), `${Math.round(x.g / sv)} ${FOODS[x.id]?.unit === "ml" ? "ml" : "g"}`]),
+      steps: draft.steps.length ? draft.steps : ["Cook as in the reel."] });
+    mergeMine(); save(); draft = null; $("reel-text").value = ""; $("reel-url").value = "";
+    location.hash = "#r-" + id; toast("Saved to your recipes");
+  };
+}
+$("reel-read").addEventListener("click", () => {
+  const text = $("reel-text").value;
+  if (!text.trim()) return toast("Paste the caption first");
+  const r = parseRecipe(text, FOODS);
+  const url = /^https:\/\//.test($("reel-url").value.trim()) ? $("reel-url").value.trim() : "";
+  const meal = /breakfast|morning/i.test(text) ? "breakfast" : /snack|evening/i.test(text) ? "snack" : /lunch|tiffin/i.test(text) ? "lunch" : "dinner";
+  const serves = +(text.match(/serves?\s*(\d+)|(\d+)\s*servings?/i)?.slice(1).find(Boolean) || 1);
+  draft = { title: r.title, ing: r.ing, steps: r.steps, url, meal, serves };
+  renderReel();
+  toast(r.ing.length ? `Found ${r.ing.length} ingredients` : "Couldn't spot ingredients; add them by hand");
+});
+
+// Shared to Kadala from another app (Android share sheet, once installed)
+(() => {
+  const q = new URLSearchParams(location.search);
+  if (!q.has("share")) return;
+  const text = [q.get("title"), q.get("text")].filter(Boolean).join("\n");
+  const url = q.get("url") || (text.match(/https:\/\/\S+/) || [""])[0];
+  history.replaceState(null, "", location.pathname + "#reel");
+  setTimeout(() => { $("reel-url").value = url; $("reel-text").value = text.replace(url, "").trim(); }, 0);
+})();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
 route();
+initSync({
+  getState: () => S,
+  setState: (next) => { S = { ...fresh(), ...next }; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} mergeMine(); route(); },
+  setAfterSave: (fn) => { afterSave = fn; },
+  toast,
+});
