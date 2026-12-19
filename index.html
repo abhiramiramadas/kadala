@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kadala — a kitchen notebook</title>
+<meta name="description" content="What's in the kitchen, what to cook with it, how healthy it is, and what to buy next. Kerala-friendly recipes with nutrition, a weekly plan and a shopping list.">
+<meta name="theme-color" content="#1f5130">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%231f5130'/><circle cx='32' cy='34' r='16' fill='%23e8a317'/><circle cx='27' cy='30' r='3' fill='%231f5130'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script defer src="https://abhi-radar.vercel.app/r.js" data-site="kadala"></script>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="logo" href="#today" aria-label="Kadala home">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 30C10 12 26 6 36 6c0 12-8 26-26 28" fill="var(--leaf)"/><path d="M8 32 30 10" stroke="var(--paper)" stroke-width="1.6" fill="none"/></svg>
+      <span>Kadala</span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#today">Today</a><a href="#kitchen">Kitchen</a><a href="#cook">Cook</a><a href="#plan">Plan</a><a href="#shop">Shop</a><a href="#check">Check a plate</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <!-- TODAY -->
+  <section class="view" id="v-today">
+    <div class="hero">
+      <div class="hero-copy">
+        <p class="kicker" id="greet">Good evening</p>
+        <h1 id="hero-title">What's for dinner?</h1>
+        <p class="lede" id="hero-lede">Tell Kadala what's in your kitchen and it'll tell you what you can cook, how good it is for you, and what to buy next.</p>
+        <div class="hero-actions">
+          <a class="btn" href="#kitchen">Fill my kitchen</a>
+          <a class="btn ghost" href="#cook">Browse recipes</a>
+        </div>
+      </div>
+      <figure class="plate" aria-label="The plate rule: half vegetables, a quarter protein, a quarter carbs">
+        <svg viewBox="0 0 320 320" role="img">
+          <path d="M20 300C40 120 160 20 310 18c-6 150-110 268-290 282z" fill="var(--leaf)" opacity=".92"/>
+          <path d="M34 290 300 30" stroke="var(--leaf-dark)" stroke-width="3" opacity=".5"/>
+          <circle cx="168" cy="160" r="112" fill="var(--steel)" stroke="var(--steel-edge)" stroke-width="6"/>
+          <circle cx="168" cy="160" r="92" fill="var(--steel-in)"/>
+          <path d="M168 160V68a92 92 0 0 1 0 184z" fill="#7cb342"/>
+          <path d="M168 160v92a92 92 0 0 1-92-92z" fill="var(--turmeric)"/>
+          <path d="M168 160H76a92 92 0 0 1 92-92z" fill="#f3ead6"/>
+          <g font-family="DM Mono, monospace" font-size="11" fill="#1d2a1f" text-anchor="middle">
+            <text x="212" y="164">VEG</text><text x="212" y="178" font-size="9">half</text>
+            <text x="128" y="206">PROTEIN</text><text x="128" y="219" font-size="9">quarter</text>
+            <text x="130" y="124">CARBS</text><text x="130" y="137" font-size="9">quarter</text>
+          </g>
+        </svg>
+        <figcaption>The only rule you need: half the plate vegetables, a quarter protein, a quarter rice or roti.</figcaption>
+      </figure>
+    </div>
+
+    <div class="today-grid">
+      <div class="panel">
+        <div class="panel-head"><h2>You can cook right now</h2><a href="#cook" class="more">All recipes →</a></div>
+        <div id="today-cook" class="mini-list"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Today's plan</h2><a href="#plan" class="more">Week →</a></div>
+        <div id="today-plan"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Use these soon</h2><a href="#kitchen" class="more">Kitchen →</a></div>
+        <div id="today-soon"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- KITCHEN -->
+  <section class="view" id="v-kitchen">
+    <div class="page-head">
+      <div><h1>What's in the kitchen</h1><p class="lede">Tap what you have. Fresh things count down until they need using.</p></div>
+      <div class="row-actions"><button class="btn ghost" id="starter">Add the two-week basket</button><button class="btn ghost" id="clear-pantry">Empty it</button></div>
+    </div>
+    <div class="search"><input id="pantry-q" type="search" placeholder="Find an ingredient…" aria-label="Find an ingredient"></div>
+    <div id="shelves"></div>
+  </section>
+
+  <!-- COOK -->
+  <section class="view" id="v-cook">
+    <div class="page-head"><div><h1>Cook</h1><p class="lede">Sorted by how much of it you already have.</p></div></div>
+    <div class="filters" id="filters">
+      <div class="seg" role="group" aria-label="Meal">
+        <button data-meal="all" aria-pressed="true">All</button><button data-meal="breakfast">Breakfast</button><button data-meal="lunch">Lunch</button><button data-meal="dinner">Dinner</button><button data-meal="snack">Snack</button>
+      </div>
+      <div class="seg" role="group" aria-label="Diet">
+        <button data-diet="all" aria-pressed="true">Anything</button><button data-diet="veg">Veg + egg</button><button data-diet="nonveg">Chicken / fish</button>
+      </div>
+      <label class="check"><input type="checkbox" id="f-pack"> Packs for office</label>
+      <label class="check"><input type="checkbox" id="f-kerala"> Kerala</label>
+      <label class="check"><input type="checkbox" id="f-protein"> 20 g+ protein</label>
+    </div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <!-- RECIPE -->
+  <section class="view" id="v-recipe">
+    <a class="back" href="#cook">← All recipes</a>
+    <article id="recipe"></article>
+  </section>
+
+  <!-- PLAN -->
+  <section class="view" id="v-plan">
+    <div class="page-head">
+      <div><h1>This week</h1><p class="lede">Pick a recipe for each meal. Totals update as you go, and everything you're missing lands on the shopping list.</p></div>
+      <div class="targets">
+        <label>Calories / day<input id="t-kcal" type="number" min="1000" max="4000" step="50" inputmode="numeric"></label>
+        <label>Protein / day (g)<input id="t-protein" type="number" min="20" max="250" step="5" inputmode="numeric"></label>
+      </div>
+    </div>
+    <p class="fine">Targets are yours to set; the defaults are a gentle middle ground, not a prescription. A dietitian can give you real numbers.</p>
+    <div class="week" id="week"></div>
+  </section>
+
+  <!-- SHOP -->
+  <section class="view" id="v-shop">
+    <div class="page-head">
+      <div><h1>Shopping list</h1><p class="lede">What this week's plan needs that the kitchen doesn't have, plus anything you add.</p></div>
+      <div class="row-actions"><button class="btn ghost" id="copy-list">Copy list</button><button class="btn ghost" id="clear-bought">Clear ticked</button></div>
+    </div>
+    <form class="add-row" id="add-shop"><input id="shop-new" list="food-names" placeholder="Add something…" aria-label="Add to shopping list"><button class="btn">Add</button></form>
+    <datalist id="food-names"></datalist>
+    <div id="shop-list"></div>
+    <p class="fine">Ticking something moves it into your kitchen.</p>
+  </section>
+
+  <!-- CHECK -->
+  <section class="view" id="v-check">
+    <div class="page-head"><div><h1>Is this plate healthy?</h1><p class="lede">Build any meal from ingredients and see its calories, protein and fibre, with an honest verdict.</p></div></div>
+    <div class="check-grid">
+      <div class="panel">
+        <form class="add-row" id="add-plate">
+          <select id="plate-food" aria-label="Ingredient"></select>
+          <input id="plate-g" type="number" min="1" max="2000" value="100" inputmode="numeric" aria-label="Grams">
+          <button class="btn">Add</button>
+        </form>
+        <div id="plate-items"></div>
+      </div>
+      <div class="panel" id="plate-result"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot wrap">
+  <p>Kadala is a kitchen notebook by <a href="https://github.com/abhiramiramadas">Abhirami Ramadas</a>. Nutrition numbers are estimates from standard food tables. Everything you enter stays in this browser.</p>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
