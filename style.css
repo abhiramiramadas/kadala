@@ -68,6 +68,8 @@ main { padding: 28px 0 60px; }
 .hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 28px; align-items: center; padding: 10px 0 34px; }
 .hero h1 { font-size: clamp(52px, 8vw, 96px); }
 .hero h1 em { color: var(--leaf); }
+@media (prefers-color-scheme: dark) { .hero h1 em { color: var(--turmeric); } }
+:root[data-theme=dark] .hero h1 em { color: var(--turmeric); }
 .hero-actions { display: flex; gap: 10px; margin-top: 24px; flex-wrap: wrap; }
 .plate { margin: 0; }
 .plate svg { width: 100%; max-width: 420px; display: block; margin: 0 auto; }
