@@ -135,10 +135,10 @@
 
   <!-- REEL -->
   <section class="view" id="v-reel">
-    <div class="page-head"><div><h1>From a reel</h1><p class="lede">Most food reels say the recipe out loud and leave the caption empty, and Instagram doesn't let websites watch videos. So give Kadala whatever you've got: the dish name, the caption, or say the ingredients while the reel plays.</p></div></div>
+    <div class="page-head"><div><h1>From a reel</h1><p class="lede">Paste a <b>YouTube</b> link and Kadala watches it for you. For an <b>Instagram</b> reel, upload the video (save it or screen-record it), or give the dish name or caption.</p></div></div>
     <div class="reel-grid">
       <div class="panel">
-        <label class="field">1 · Reel link <span class="fine">(so you can watch it again)</span>
+        <label class="field">1 · Link <span class="fine">(YouTube is read automatically; Instagram links are kept so you can rewatch)</span>
           <span class="row-inline"><input id="reel-url" type="url" placeholder="https://www.instagram.com/reel/…"><a class="btn ghost small" id="reel-open" target="_blank" rel="noopener" hidden>Watch ↗</a></span></label>
         <label class="field">2 · What dish is it?
           <span class="row-inline"><input id="reel-dish" list="dish-names" placeholder="chicken 65, palak paneer, overnight oats…" autocomplete="off"><button class="btn ghost small" id="reel-dish-go" type="button">Start</button></span></label>
@@ -146,11 +146,14 @@
         <p class="fine" style="margin-top:-6px">Kadala fills in a typical version of 45 common dishes. Then you change what the reel does differently.</p>
         <label class="field">3 · Caption, or the ingredients you hear <span class="fine">(optional)</span>
           <textarea id="reel-text" rows="7" placeholder="Paste the caption, or type what you hear: 2 eggs, 1 onion, half cup curd…"></textarea></label>
+        <label class="field">or upload the video <span class="fine">(a saved reel or a screen recording, up to ~2½ min)</span>
+          <input id="reel-file" type="file" accept="video/*"></label>
         <div class="row-inline">
           <button class="btn" id="reel-read">Make the recipe</button>
           <button class="btn ghost" id="reel-mic" type="button" hidden>🎤 Say the ingredients</button>
         </div>
         <p class="fine" id="mic-note" hidden></p>
+        <p class="fine" id="reel-status" role="status" aria-live="polite"></p>
       </div>
       <div class="panel" id="reel-out"><p class="empty">The recipe appears here.</p></div>
     </div>

@@ -1,7 +1,8 @@
 import { FOODS as BASE_FOODS, SHELVES as BASE_SHELVES } from "./data/foods.js";
 import { MORE_FOODS, ALIASES } from "./data/more-foods.js";
 import { RECIPES as BASE_RECIPES, STARTER } from "./data/recipes.js";
-import { parseRecipe, PORTIONS, portionGrams } from "./reel.js";
+import { parseRecipe, PORTIONS, portionGrams, matchFood, canonicalLink, isYouTube } from "./reel.js";
+import { extract, videoMedia } from "./extract.js";
 import { initSync } from "./sync.js";
 import { DISHES, guessDish } from "./data/dishes.js";
 
@@ -243,6 +244,7 @@ function renderRecipe(id) {
         <div class="r-actions">
           <select id="plan-slot" aria-label="Add to plan">${opts}</select>
           <button class="btn" id="add-plan">Add to plan</button>
+          <button class="btn ghost" id="cook-mode">Cook mode</button>
           ${r.mine ? `<button class="btn ghost" id="del-mine">Delete</button>` : ""}
           ${m.missing.length ? `<button class="btn warm" id="add-missing">Add ${m.missing.length} missing to list</button>` : ""}
         </div>
@@ -270,6 +272,7 @@ function renderRecipe(id) {
   $("s-minus").onclick = () => { serves = Math.max(1, serves - 1); drawIngs(); };
   $("s-plus").onclick = () => { serves = Math.min(8, serves + 1); drawIngs(); };
   $("add-plan").onclick = () => { S.plan[$("plan-slot").value] = r.id; save(); toast("Added to your week"); };
+  $("cook-mode").onclick = () => cookMode(r, serves);
   if ($("del-mine")) $("del-mine").onclick = (e) => {
     if (!e.currentTarget.dataset.armed) { e.currentTarget.dataset.armed = 1; e.currentTarget.textContent = "Sure? Tap again"; return; }
     S.mine = S.mine.filter((x) => x.id !== r.id); for (const k in S.plan) if (S.plan[k] === r.id) delete S.plan[k];
@@ -411,6 +414,45 @@ $("add-plate").addEventListener("submit", (e) => {
 $("plate-items").addEventListener("change", (e) => { const i = e.target.dataset.pg; if (i === undefined) return; S.plate[+i][1] = Math.max(1, +e.target.value || 1); S.plate[+i][2] = ""; save(); renderCheck(); });
 $("plate-items").addEventListener("click", (e) => { const d = e.target.closest("[data-pdel]"); if (!d) return; S.plate.splice(+d.dataset.pdel, 1); save(); renderCheck(); });
 
+// ---------- cook mode: big steps, tick-off ingredients, screen stays on ----------
+async function cookMode(r, sv) {
+  let step = 0, lock = null;
+  const box = document.createElement("div");
+  box.className = "cook"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Cook mode");
+  const amt = ([fid, g, say]) => sv === 1 ? say : g ? `${Math.round(g * sv)} ${FOODS[fid]?.unit === "ml" ? "ml" : "g"}` : say;
+  const getLock = async () => { try { lock = await navigator.wakeLock?.request("screen"); } catch { lock = null; } };
+  const draw = () => {
+    box.innerHTML = `
+      <div class="cook-top"><span class="kicker">${esc(r.name)} · ${sv} serving${sv > 1 ? "s" : ""}</span><button class="btn ghost small" data-c="x">Close ✕</button></div>
+      <div class="cook-body">
+        <aside><h3>Ingredients</h3><ul class="cook-ings">${r.ing.map((it, i) => `<li><label><input type="checkbox" data-ci="${i}"> <span>${esc(FOODS[it[0]]?.name || it[0])}</span> <b>${esc(amt(it))}</b></label></li>`).join("")}</ul></aside>
+        <section>
+          <p class="kicker">Step ${step + 1} of ${r.steps.length}</p>
+          <p class="cook-step">${esc(r.steps[step] || "")}</p>
+          <div class="cook-nav"><button class="btn ghost" data-c="prev" ${step === 0 ? "disabled" : ""}>← Back</button>
+          <button class="btn" data-c="next">${step === r.steps.length - 1 ? "Done 🎉" : "Next →"}</button></div>
+          <p class="fine">${lock ? "Screen stays on while this is open." : ""} Tap the step or press → to move on.</p>
+        </section>
+      </div>`;
+  };
+  const ticked = new Set();
+  const close = () => { lock?.release?.().catch?.(() => {}); box.remove(); document.removeEventListener("keydown", key); document.removeEventListener("visibilitychange", vis); };
+  const move = (d) => { if (step + d >= r.steps.length) { toast("Enjoy your food"); return close(); } step = Math.max(0, step + d); draw(); restore(); };
+  const restore = () => box.querySelectorAll("[data-ci]").forEach((el) => { el.checked = ticked.has(+el.dataset.ci); });
+  const key = (e) => { if (e.key === "Escape") close(); else if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); move(1); } else if (e.key === "ArrowLeft") move(-1); };
+  const vis = () => { if (document.visibilityState === "visible" && box.isConnected) getLock().then(draw).then(restore); };
+  box.addEventListener("click", (e) => {
+    const c = e.target.closest("[data-c]")?.dataset.c;
+    if (c === "x") close(); else if (c === "next") move(1); else if (c === "prev") move(-1);
+    else if (e.target.classList.contains("cook-step")) move(1);
+  });
+  box.addEventListener("change", (e) => { if (e.target.dataset.ci) { const i = +e.target.dataset.ci; e.target.checked ? ticked.add(i) : ticked.delete(i); } });
+  document.body.append(box);
+  document.addEventListener("keydown", key);
+  document.addEventListener("visibilitychange", vis);
+  await getLock(); draw();
+}
+
 // ---------- from a reel ----------
 let draft = null;
 const QUICK = ["onion", "tomato", "garlic", "ginger", "chilli", "oil", "coconutoil", "curd", "egg", "chicken", "paneer", "rice", "coriander", "lemon"];
@@ -429,6 +471,7 @@ function renderReel() {
   const n = nutrition(draft.ing.map((x) => [x.id, x.g / (draft.serves || 1)]));
   const quick = QUICK.filter((id) => FOODS[id] && !draft.ing.some((x) => x.id === id));
   $("reel-out").innerHTML = `
+    ${draft.ai ? `<p class="from-dish">Read from the video. Amounts marked <b>guessed</b> weren't said, so check them. Anything Kadala didn't know was added as your own ingredient.</p>` : ""}
     ${draft.dish ? `<p class="from-dish">Started from a typical <b>${esc(draft.dish)}</b>. Change the amounts, remove what the reel doesn't use, and add what it does.</p>` : ""}
     <div class="reel-head"><label class="field">Name<input id="d-title" value="${esc(draft.title)}" placeholder="Name this recipe"></label>
       <label class="field">Serves<input id="d-serves" type="number" min="1" max="12" value="${draft.serves || 1}"></label></div>
@@ -458,18 +501,25 @@ function renderReel() {
     if (!draft.title.trim()) return toast("Give it a name first");
     if (!draft.ing.length) return toast("Add at least one ingredient");
     const sv = draft.serves || 1;
-    draft.url = urlOk($("reel-url").value.trim()) || draft.url;
+    draft.url = canonicalLink(urlOk($("reel-url").value.trim()) || draft.url || "");
+    const dupe = draft.url && alreadySaved(draft.url);
+    if (dupe) { toast("You've already saved this one"); location.hash = "#r-" + dupe.id; return; }
     const id = "mine-" + draft.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) + "-" + Date.now().toString(36);
     S.mine.push({ id, name: draft.title.trim(), meal: [draft.meal], time: 20, mine: true, link: draft.url || "",
-      blurb: draft.url ? "Saved from a reel." : "One of my own recipes.",
+      blurb: (draft.notes ? draft.notes.slice(0, 220) + " " : "") + (draft.url ? (isYouTube(draft.url) ? "Saved from YouTube." : "Saved from a reel.") : "One of my own recipes."),
       ing: draft.ing.map((x) => [x.id, Math.round(x.g / sv), `${Math.round(x.g / sv)} ${FOODS[x.id]?.unit === "ml" ? "ml" : "g"}`]),
       steps: draft.steps.length ? draft.steps : ["Cook as in the reel."] });
-    mergeMine(); save(); draft = null; $("reel-text").value = ""; $("reel-url").value = ""; $("reel-dish").value = "";
+    mergeMine(); save(); draft = null; $("reel-text").value = ""; $("reel-url").value = ""; $("reel-dish").value = ""; $("reel-file").value = "";
     location.hash = "#r-" + id; toast("Saved to your recipes");
   };
 }
 $("dish-names").innerHTML = DISHES.map((d) => `<option value="${esc(d.name)}">`).join("");
-$("reel-url").addEventListener("input", () => { const u = urlOk($("reel-url").value.trim()); $("reel-open").hidden = !u; if (u) $("reel-open").href = u; });
+$("reel-url").addEventListener("input", () => {
+  const u = urlOk($("reel-url").value.trim()); $("reel-open").hidden = !u; if (u) $("reel-open").href = u;
+  const dupe = u && alreadySaved(u);
+  reelStatus(dupe ? `Already saved as "${dupe.name}".` : isYouTube(u) ? "YouTube link: press Make the recipe and Kadala will watch it." : /instagram\.com/i.test(u) ? "Instagram doesn't let apps watch reels. Upload the video below, or give the dish name / caption." : "");
+});
+$("reel-file").addEventListener("change", () => { const f = $("reel-file").files?.[0]; if (f) reelStatus(`${f.name}: press Make the recipe.`); });
 const dishFromInput = () => { const v = $("reel-dish").value.trim(); return DISHES.find((d) => d.name.toLowerCase() === v.toLowerCase()) || guessDish(v); };
 $("reel-dish-go").addEventListener("click", () => {
   const v = $("reel-dish").value.trim();
@@ -479,7 +529,59 @@ $("reel-dish-go").addEventListener("click", () => {
   else { startDraft({ title: v }); toast("Don't know that one yet: add its ingredients"); }
 });
 $("reel-dish").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("reel-dish-go").click(); } });
+const alreadySaved = (u) => { const c = canonicalLink(u); return c && (S.mine || []).find((m) => m.link && canonicalLink(m.link) === c); };
+const reelStatus = (t) => { $("reel-status").textContent = t || ""; };
+// The reader's answer → a draft. Ingredients Kadala doesn't know become your own,
+// with the reader's nutrition estimate, so the numbers still add up.
+function draftFromAI(x) {
+  const ing = [];
+  for (const it of x.ingredients || []) {
+    const g = Math.max(0, Math.round(+it.grams || 0));
+    let id = matchFood(it.name, FOODS);
+    if (!id) {
+      const name = String(it.name || "").trim().replace(/^\w/, (c) => c.toUpperCase());
+      if (!name) continue;
+      id = "my-" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 30);
+      if (!FOODS[id]) {
+        const n = it.per100g || {};
+        S.custom[id] = { name, cat: "Other", unit: "g", k: +n.kcal || 0, p: +n.protein || 0, c: +n.carbs || 0, f: +n.fat || 0, fb: +n.fibre || 0, aka: [name.toLowerCase()] };
+      }
+    }
+    const have = ing.find((y) => y.id === id);
+    if (have) have.g += g; else ing.push({ id, g, guessed: !!it.guessed });
+  }
+  mergeMine();
+  const meal = ["breakfast", "lunch", "dinner", "snack"].includes(x.meal) ? x.meal : "dinner";
+  return { title: x.title || "", ing, steps: (x.steps || []).map(String).filter(Boolean), meal, serves: Math.max(1, Math.min(12, +x.serves || 1)), notes: x.notes || "", ai: true };
+}
+async function readWithAI(payload, label) {
+  const btn = $("reel-read");
+  btn.disabled = true; const was = btn.textContent; btn.textContent = "Reading…";
+  try {
+    if (payload.file) { payload.media = await videoMedia(payload.file, reelStatus); delete payload.file; }
+    reelStatus(`${label} This takes 10–40 seconds.`);
+    const x = await extract(payload);
+    startDraft(draftFromAI(x));
+    reelStatus("");
+    toast(`Got ${x.ingredients?.length || 0} ingredients. Check the amounts, then save`);
+  } catch (e) {
+    reelStatus(e.message);
+    toast(e.signin ? "Sign in first (top right)" : "Couldn't read it");
+    if (e.signin) $("sign-in")?.focus();
+  } finally { btn.disabled = false; btn.textContent = was; }
+}
+
 $("reel-read").addEventListener("click", () => {
+  const link = $("reel-url").value.trim();
+  const dupe = link && alreadySaved(link);
+  if (dupe) { toast("You've already saved this one"); location.hash = "#r-" + dupe.id; return; }
+  const file = $("reel-file").files?.[0];
+  const caption = $("reel-text").value.replace(/https?:\/\/\S+/g, " ").trim();
+  if (file) return readWithAI({ file, caption }, "Watching your video…");
+  if (isYouTube(link)) return readWithAI({ youtube: link, caption }, "Watching the YouTube video…");
+  reelRead();
+});
+function reelRead() {
   const text = $("reel-text").value.replace(/https?:\/\/\S+/g, " ").trim();
   const typedDish = $("reel-dish").value.trim() ? dishFromInput() : null;
   const r = text ? parseRecipe(text, FOODS) : { title: "", ing: [], steps: [] };
@@ -500,7 +602,7 @@ $("reel-read").addEventListener("click", () => {
   }
   startDraft({ title: r.title || $("reel-dish").value.trim(), ing: r.ing, steps: r.steps, meal: meal || "dinner", serves: serves || 1 });
   toast(r.ing.length ? `Found ${r.ing.length} ingredients` : "Couldn't spot ingredients. Type the dish name in step 2, or add them below");
-});
+}
 
 // Say the ingredients: speech-to-text where the browser has it (Chrome, Android, Edge, Safari).
 (() => {

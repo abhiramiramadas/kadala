@@ -170,3 +170,26 @@ export function parseRecipe(text, FOODS) {
   }
   return { title, ing, steps };
 }
+
+// Best Kadala food for a free-text ingredient name ("finely chopped red onion" → onion).
+let _idx = null, _idxFor = null;
+export function matchFood(name, FOODS) {
+  if (_idxFor !== FOODS || !_idx) { _idx = nameIndex(FOODS); _idxFor = FOODS; }
+  const t = " " + String(name || "").toLowerCase().replace(/[^a-z\u0D00-\u0D7F ]+/g, " ").replace(/\s+/g, " ") + " ";
+  for (const [n, id] of _idx) {
+    const re = new RegExp(`(^|[^a-z])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:s|es)?(?=[^a-z]|$)`);
+    if (re.test(t)) return id;
+  }
+  return null;
+}
+
+// One address per reel/video, whatever tracking junk the share link carries.
+export function canonicalLink(u) {
+  const s = String(u || "").trim();
+  let m = s.match(/instagram\.com\/(?:[\w.]+\/)?(reel|reels|p|tv)\/([\w-]+)/i);
+  if (m) return `https://www.instagram.com/${m[1].toLowerCase() === "p" ? "p" : "reel"}/${m[2]}/`;
+  m = s.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/)|youtu\.be\/)([\w-]{6,})/i);
+  if (m) return `https://www.youtube.com/watch?v=${m[1]}`;
+  return s.replace(/[?#].*$/, "");
+}
+export const isYouTube = (u) => /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/)|youtu\.be\/)[\w-]{6,}/i.test(u || "");

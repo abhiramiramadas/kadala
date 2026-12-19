@@ -247,3 +247,17 @@ textarea { font: inherit; font-size: 16px; background: var(--card); color: var(-
 .chips-add { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
 .chips-add button { border: 1.5px dashed var(--line); background: transparent; color: var(--ink); border-radius: 99px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
 .chips-add button:hover { border-color: var(--leaf); }
+/* cook mode */
+.cook { position: fixed; inset: 0; z-index: 60; background: var(--paper); color: var(--ink); overflow: auto; padding: 18px clamp(16px, 4vw, 48px) 40px; }
+.cook-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+.cook-body { display: grid; grid-template-columns: minmax(220px, 1fr) 2fr; gap: clamp(18px, 4vw, 56px); }
+.cook-ings { list-style: none; padding: 0; margin: 0; }
+.cook-ings li { padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 18px; }
+.cook-ings label { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+.cook-ings input { width: 22px; height: 22px; accent-color: var(--leaf); flex: none; }
+.cook-ings b { margin-left: auto; font: 500 15px var(--mono, "DM Mono", monospace); color: var(--muted); white-space: nowrap; }
+.cook-ings input:checked ~ span { text-decoration: line-through; color: var(--muted); }
+.cook-step { font: 400 clamp(28px, 4.4vw, 48px)/1.25 "Instrument Serif", serif; margin: 10px 0 26px; cursor: pointer; }
+.cook-nav { display: flex; gap: 10px; margin-bottom: 14px; }
+.cook-nav .btn { font-size: 18px; padding: 12px 22px; }
+@media (max-width: 760px) { .cook-body { grid-template-columns: 1fr; } .cook-body section { order: -1; } }

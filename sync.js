@@ -13,6 +13,11 @@ const config = {
   appId: "1:625102982101:web:7620db540c545b48840b5c",
 };
 
+let signedInUser = null;
+/** A fresh Firebase ID token for the signed-in person, or null. */
+export async function idToken() { try { return signedInUser ? await signedInUser.getIdToken() : null; } catch { return null; } }
+export const isSignedIn = () => !!signedInUser;
+
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 /**
@@ -75,6 +80,7 @@ export async function initSync({ getState, setState, setAfterSave, toast }) {
   };
 
   auth.onAuthStateChanged(A, async (u) => {
+    signedInUser = u || null;
     if (!u) { uid = null; setAfterSave(null); signedOut(); return; }
     uid = u.uid;
     signedIn(u);
